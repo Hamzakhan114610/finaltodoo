@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Pro Todo | Firebase Database</title>
+    <title>Pro Todo | Fixed User Data</title>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
     <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;600;800&display=swap" rel="stylesheet">
     
@@ -15,36 +15,34 @@
         body { background: #0f172a; display: flex; justify-content: center; align-items: center; min-height: 100vh; color: white; padding: 20px; }
         .todo-card { background: #1e293b; width: 100%; max-width: 450px; padding: 30px; border-radius: 20px; box-shadow: 0 20px 50px rgba(0,0,0,0.3); }
         h2 { text-align: center; margin-bottom: 25px; font-weight: 800; color: #38bdf8; text-transform: uppercase; }
-        .input-box { display: flex; gap: 10px; margin-bottom: 20px; }
-        input { flex: 1; background: #334155; border: 2px solid transparent; padding: 12px; border-radius: 12px; color: white; outline: none; transition: 0.3s; }
+        
+        /* Mobile Button Fix */
+        .input-box { display: flex; gap: 10px; margin-bottom: 20px; flex-wrap: wrap; }
+        input { flex: 1; min-width: 200px; background: #334155; border: 2px solid transparent; padding: 12px; border-radius: 12px; color: white; outline: none; }
         input:focus { border-color: #38bdf8; }
-        .add-btn { background: #38bdf8; color: #0f172a; border: none; padding: 12px 20px; border-radius: 12px; font-weight: 800; cursor: pointer; }
+        .add-btn { background: #38bdf8; color: #0f172a; border: none; padding: 12px 20px; border-radius: 12px; font-weight: 800; cursor: pointer; width: 100%; }
+        
+        @media (min-width: 480px) { .add-btn { width: auto; } }
+
         .todo-list { list-style: none; max-height: 350px; overflow-y: auto; }
-        .todo-item { background: #334155; margin-bottom: 12px; padding: 15px; border-radius: 12px; display: flex; justify-content: space-between; align-items: center; transition: 0.3s; }
-        .todo-item.completed { opacity: 0.5; text-decoration: line-through; }
+        .todo-item { background: #334155; margin-bottom: 12px; padding: 15px; border-radius: 12px; display: flex; justify-content: space-between; align-items: center; }
         .task-text { flex: 1; font-size: 15px; margin-right: 10px; }
         .actions { display: flex; gap: 15px; }
-        .actions i { cursor: pointer; font-size: 16px; transition: 0.2s; }
-        .fa-pen-to-square { color: #fbbf24; }
-        .fa-circle-check { color: #22c55e; }
-        .fa-trash-can { color: #ef4444; }
-        .clear-btn { width: 100%; background: transparent; color: #ef4444; border: 1px solid #ef4444; padding: 10px; margin-top: 20px; border-radius: 10px; cursor: pointer; font-weight: 600; }
+        .actions i { cursor: pointer; }
     </style>
 </head>
-<body>
+<body onload="initApp()">
 
     <div class="todo-card">
-        <h2> Todo</h2>
+        <h2 id="userTitle">Todo</h2>
         <div class="input-box">
             <input type="text" id="taskInput" placeholder="Add a new task...">
             <button class="add-btn" onclick="addTask()">ADD</button>
         </div>
         <ul id="todoList" class="todo-list"></ul>
-        <button class="clear-btn" onclick="clearAll()">Clear All Tasks</button>
     </div>
 
     <script>
-        // 1. Firebase Config (Exactly your details)
         const firebaseConfig = {
             apiKey: "AIzaSyAYrZwI3P67LOd-PaiBayZ2Zo8TRloN4e0",
             authDomain: "database-f3eaa.firebaseapp.com",
@@ -58,71 +56,51 @@
         firebase.initializeApp(firebaseConfig);
         const db = firebase.database();
 
-        // 2. Add Task to Firebase
+        // --- FIXED UNIQUE USER LOGIC ---
+        let myId = localStorage.getItem("todo_user_id");
+        if (!myId) {
+            let name = prompt("Please enter your name to start:");
+            // Agar naam nahi likha toh 'User' rakh dega
+            myId = (name || "User") + "_" + Math.random().toString(36).substr(2, 5);
+            localStorage.setItem("todo_user_id", myId);
+        }
+        document.getElementById('userTitle').innerText = myId.split('_')[0] + "'s Todo";
+
+        function initApp() {
+            // Ab ye sirf aapka data layega, doosre ka nahi
+            db.ref('users/' + myId + '/todos').on('value', (snapshot) => {
+                const todoList = document.getElementById("todoList");
+                todoList.innerHTML = "";
+                const data = snapshot.val();
+                for (let id in data) {
+                    const task = data[id];
+                    const li = document.createElement("li");
+                    li.className = "todo-item";
+                    li.innerHTML = `
+                        <span class="task-text">${task.text}</span>
+                        <div class="actions">
+                            <i class="fa-solid fa-trash-can" style="color:#ef4444" onclick="deleteTask('${id}')"></i>
+                        </div>`;
+                    todoList.appendChild(li);
+                }
+            });
+        }
+
         function addTask() {
             const input = document.getElementById("taskInput");
-            if (input.value.trim() === "") return alert("Write something!");
+            if (input.value.trim() === "") return;
 
-            db.ref('todos').push({
+            // Rasta badal diya: users/NAME_ID/todos
+            db.ref('users/' + myId + '/todos').push({
                 text: input.value,
                 completed: false
             });
             input.value = "";
         }
 
-        // 3. Read Data from Firebase (Refresh safe)
-        db.ref('todos').on('value', (snapshot) => {
-            const todoList = document.getElementById("todoList");
-            todoList.innerHTML = "";
-            const data = snapshot.val();
-
-            for (let id in data) {
-                const task = data[id];
-                const li = document.createElement("li");
-                li.className = `todo-item ${task.completed ? 'completed' : ''}`;
-                li.innerHTML = `
-                    <span class="task-text">${task.text}</span>
-                    <div class="actions">
-                        <i class="fa-solid fa-pen-to-square" onclick="editTask('${id}', '${task.text}')"></i>
-                        <i class="fa-solid fa-circle-check" onclick="toggleTask('${id}', ${task.completed})"></i>
-                        <i class="fa-solid fa-trash-can" onclick="deleteTask('${id}')"></i>
-                    </div>
-                `;
-                todoList.appendChild(li);
-            }
-        });
-
-        // 4. Update Task (Edit)
-        function editTask(id, oldText) {
-            const newText = prompt("Edit your task:", oldText);
-            if (newText && newText.trim() !== "") {
-                db.ref('todos/' + id).update({ text: newText });
-            }
-        }
-
-        // 5. Toggle Completed
-        function toggleTask(id, currentStatus) {
-            db.ref('todos/' + id).update({ completed: !currentStatus });
-        }
-
-        // 6. Delete Task
         function deleteTask(id) {
-            if (confirm("Delete this task?")) {
-                db.ref('todos/' + id).remove();
-            }
+            db.ref('users/' + myId + '/todos/' + id).remove();
         }
-
-        // 7. Clear All
-        function clearAll() {
-            if (confirm("Clear all tasks from Firebase?")) {
-                db.ref('todos').remove();
-            }
-        }
-
-        // Enter key support
-        document.getElementById("taskInput").addEventListener("keypress", (e) => {
-            if (e.key === "Enter") addTask();
-        });
     </script>
 </body>
 </html>
